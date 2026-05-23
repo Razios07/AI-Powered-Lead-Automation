@@ -1,0 +1,73 @@
+{
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "lead-intake", "options": {} },
+      "id": "1",
+      "name": "Webhook (Lead Input)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [ 250, 300 ],
+      "webhookId": "aviara-lead-hook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/enrich",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [ { "name": "X-API-Key", "value": "super_secret_dev_key_123" } ] },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "name", "value": "={{ $json.body.name }}" },
+            { "name": "email", "value": "={{ $json.body.email }}" },
+            { "name": "company", "value": "={{ $json.body.company }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2",
+      "name": "Enrich Lead (FastAPI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [ 500, 300 ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/classify",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [ { "name": "X-API-Key", "value": "super_secret_dev_key_123" } ] },
+        "sendBody": true,
+        "bodyParameters": { "parameters": [ { "name": "message", "value": "={{ $('Webhook (Lead Input)').item.json.body.message }}" } ] },
+        "options": {}
+      },
+      "id": "3",
+      "name": "Classify Intent (FastAPI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [ 750, 300 ]
+    },
+    {
+      "parameters": { "conditions": { "number": [ { "value1": "={{ $json.confidence }}", "operation": "largerEqual", "value2": 0.7 } ] } },
+      "id": "4",
+      "name": "Confidence Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [ 1000, 300 ]
+    },
+    {
+      "parameters": { "channel": "sales-alerts", "text": "=New High-Intent Lead! \nName: {{ $('Webhook (Lead Input)').item.json.body.name }}\nIntent: {{ $json.intent }}", "otherOptions": {} },
+      "id": "5",
+      "name": "Slack Notification",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [ 1250, 200 ]
+    }
+  ],
+  "connections": {
+    "Webhook (Lead Input)": { "main": [ [ { "node": "Enrich Lead (FastAPI)", "type": "main", "index": 0 } ] ] },
+    "Enrich Lead (FastAPI)": { "main": [ [ { "node": "Classify Intent (FastAPI)", "type": "main", "index": 0 } ] ] },
+    "Classify Intent (FastAPI)": { "main": [ [ { "node": "Confidence Check", "type": "main", "index": 0 } ] ] },
+    "Confidence Check": { "main": [ [ { "node": "Slack Notification", "type": "main", "index": 0 } ], [] ] }
+  }
+}
